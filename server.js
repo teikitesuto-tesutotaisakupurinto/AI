@@ -1,5 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
+const path = require("path");
 
 const app = express();
 
@@ -7,11 +8,92 @@ const PORT = process.env.PORT || 3000;
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 const MANUAL_MODEL = process.env.GROQ_MODEL || "";
 
-app.use(
-  express.json({
-    limit: "15mb"
-  })
-);
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  next();
+});
+app.use(express.json({ limit: "8mb", strict: true, type: "application/json" }));
+
+const CHAT_RATE_WINDOW_MS = 60000;
+const CHAT_RATE_LIMIT = 15;
+const CHAT_MAX_CONCURRENT = 8;
+const chatRateBuckets = new Map();
+let activeChatRequests = 0;
+
+function chatRateLimit(req, res, next) {
+  const now = Date.now();
+  const key = String(req.ip || req.socket?.remoteAddress || "unknown");
+  let bucket = chatRateBuckets.get(key);
+  if (!bucket || now - bucket.startedAt >= CHAT_RATE_WINDOW_MS) {
+    bucket = { startedAt: now, count: 0 };
+    chatRateBuckets.set(key, bucket);
+  }
+  if (bucket.count >= CHAT_RATE_LIMIT) {
+    const retrySeconds = Math.max(1, Math.ceil((CHAT_RATE_WINDOW_MS - (now - bucket.startedAt)) / 1000));
+    res.setHeader("Retry-After", String(retrySeconds));
+    return res.status(429).json({ error: "短時間に送信できる回数を超えました。少し待ってから、もう一度送ってね。" });
+  }
+  bucket.count += 1;
+  if (chatRateBuckets.size > 5000) {
+    for (const [ip, item] of chatRateBuckets) {
+      if (now - item.startedAt >= CHAT_RATE_WINDOW_MS) chatRateBuckets.delete(ip);
+    }
+  }
+  if (activeChatRequests >= CHAT_MAX_CONCURRENT) {
+    return res.status(503).json({ error: "現在アクセスが集中しています。少し待ってから、もう一度送ってね。" });
+  }
+  activeChatRequests += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeChatRequests = Math.max(0, activeChatRequests - 1);
+  };
+  res.once("finish", release);
+  res.once("close", release);
+  next();
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function validateImageData(value) {
+  if (value == null || value === "") return { ok: true, value: null };
+  if (typeof value !== "string" || value.length > 5600000) return { ok: false };
+  const match = value.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) return { ok: false };
+  const bytes = Buffer.from(match[2], "base64");
+  if (!bytes.length || bytes.length > 4 * 1024 * 1024) return { ok: false };
+  return { ok: true, value };
+}
+
+function validateChatMessages(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 60) return null;
+  const normalized = [];
+  let totalLength = 0;
+  for (const item of value.slice(-8)) {
+    if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") return null;
+    const content = item.content.trim();
+    if (!content || content.length > 4000) return null;
+    totalLength += content.length;
+    if (totalLength > 12000) return null;
+    normalized.push({ role: item.role, content });
+  }
+  if (normalized[normalized.length - 1].role !== "user") return null;
+  return normalized;
+}
 
 
 /* =========================================================
@@ -1203,7 +1285,7 @@ async function getGroqModels() {
 
 
   const response =
-    await fetch(
+    await fetchWithTimeout(
       "https://api.groq.com/openai/v1/models",
       {
 
@@ -1524,7 +1606,7 @@ async function requestGroq(
 
 
   let response =
-    await fetch(
+    await fetchWithTimeout(
       "https://api.groq.com/openai/v1/chat/completions",
       {
 
@@ -1592,7 +1674,7 @@ async function requestGroq(
     ) {
 
       response =
-        await fetch(
+        await fetchWithTimeout(
           "https://api.groq.com/openai/v1/chat/completions",
           {
 
@@ -1708,6 +1790,7 @@ async function requestGroq(
 
 app.post(
   "/api/chat",
+  chatRateLimit,
   async (
     req,
     res
@@ -1754,15 +1837,17 @@ app.post(
 
 
       const messages =
-        Array.isArray(
-          req.body?.messages
-        )
-          ? req.body.messages
-          : [];
+        validateChatMessages(req.body?.messages);
 
+      if (!messages) {
+        return res.status(400).json({ error: "メッセージの内容を確認して、もう一度送信してね。" });
+      }
 
-      const imageData =
-        req.body?.imageData;
+      const imageValidation = validateImageData(req.body?.imageData);
+      if (!imageValidation.ok) {
+        return res.status(400).json({ error: "画像の形式または容量を確認してね。JPEG・PNG・WebP形式で4MB以内の画像を送ってください。" });
+      }
+      const imageData = imageValidation.value;
 
 
       const modeName =
@@ -1809,39 +1894,10 @@ app.post(
        * 入力トークンを抑える。
        */
 
-      const history =
-        messages
-          .slice(-4)
-          .filter(
-            message =>
-              message &&
-              message.content &&
-              (
-                message.role ===
-                  "user" ||
-                message.role ===
-                  "assistant"
-              )
-          )
-          .map(
-            message => ({
-
-              role:
-                message.role ===
-                  "assistant"
-                  ? "assistant"
-                  : "user",
-
-              content:
-                String(
-                  message.content
-                ).slice(
-                  0,
-                  2500
-                )
-
-            })
-          );
+      const history = messages.map(message => ({
+        role: message.role,
+        content: message.content.slice(0, 4000)
+      }));
 
 
       const systemMessage = {
@@ -2348,96 +2404,42 @@ app.post(
 
 
 /* =========================================================
-   モデル一覧
-========================================================= */
-
-app.get(
-  "/api/models",
-  async (
-    req,
-    res
-  ) => {
-
-    try {
-
-      const models =
-        await getGroqModels();
-
-
-      res.json({
-
-        models:
-
-          models.map(
-            model => ({
-
-              id:
-                model.id,
-
-              owned_by:
-                model.owned_by,
-
-              active:
-                model.active,
-
-              context_window:
-                model.context_window,
-
-              max_completion_tokens:
-                model.max_completion_tokens,
-
-              input_modalities:
-                model.input_modalities,
-
-              modalities:
-                model.modalities
-
-            })
-          ),
-
-
-        visionCandidates:
-
-          models
-            .filter(
-              model =>
-                isVisionModel(
-                  model
-                )
-            )
-            .map(
-              model =>
-                model.id
-            )
-
-      });
-
-    } catch (error) {
-
-      res.status(
-        500
-      ).json({
-
-        error:
-          "モデル情報を取得できませんでした。"
-
-      });
-
-    }
-
-  }
-);
-
-
-/* =========================================================
    静的ファイル
 ========================================================= */
 
-app.use(
-  express.static(
-    __dirname
-  )
-);
+app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+
+const PUBLIC_FILES = new Set([
+  "/index.html", "/question.html", "/correction.html", "/terms.html", "/chat.js",
+  "/question/japanese.html", "/question/math.html", "/question/social.html", "/question/science.html", "/question/english.html",
+  "/correction/japanese.html", "/correction/math.html", "/correction/social.html", "/correction/science.html", "/correction/english.html"
+]);
+const publicStatic = express.static(__dirname, {
+  index: false, dotfiles: "deny", fallthrough: true,
+  setHeaders(res) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=300");
+  }
+});
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  let pathname;
+  try { pathname = decodeURIComponent(req.path); }
+  catch { return res.status(400).end(); }
+  if (!PUBLIC_FILES.has(pathname)) return next();
+  return publicStatic(req, res, next);
+});
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({ error: "送信データが大きすぎます。画像を小さくして、もう一度送ってね。" });
+  }
+  if (err instanceof SyntaxError && Object.prototype.hasOwnProperty.call(err, "body")) {
+    return res.status(400).json({ error: "送信内容を読み取れませんでした。入力を確認してね。" });
+  }
+  console.error("REQUEST ERROR:", err?.message || "unknown");
+  return res.status(500).json({ error: "処理中に問題が発生しました。時間をおいて、もう一度試してね。" });
+});
 
 
 /* =========================================================

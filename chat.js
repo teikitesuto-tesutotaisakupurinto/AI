@@ -145,6 +145,9 @@ let answerIds =
 let imageData =
   null;
 
+let lastImageData =
+  null;
+
 let waiting =
   false;
 
@@ -1929,24 +1932,12 @@ document
       cropCanvas.height;
 
 
-    output.width =
-      Math.min(
-        1600,
-        Math.round(
-          cropRect.width *
-          scaleX
-        )
-      );
+    const sourceWidth = cropRect.width * scaleX;
+    const sourceHeight = cropRect.height * scaleY;
+    const outputScale = Math.min(1, 1600 / sourceWidth, 1600 / sourceHeight);
 
-
-    output.height =
-      Math.min(
-        1600,
-        Math.round(
-          cropRect.height *
-          scaleY
-        )
-      );
+    output.width = Math.max(1, Math.round(sourceWidth * outputScale));
+    output.height = Math.max(1, Math.round(sourceHeight * outputScale));
 
 
     const ctx =
@@ -2177,6 +2168,10 @@ async function sendMessage(){
 
   });
 
+  // 送信履歴を直近20件に制限する。
+  if (messages.length > 20) {
+    messages = messages.slice(-20);
+  }
 
   /*
    * 入力欄だけ空にする。
@@ -2209,6 +2204,9 @@ async function sendMessage(){
     showThinking();
 
 
+  const requestImageData =
+    imageData || lastImageData;
+
   try{
 
     const response =
@@ -2239,7 +2237,8 @@ async function sendMessage(){
 
               messages,
 
-              imageData
+              imageData:
+                requestImageData
 
             })
 
@@ -2291,6 +2290,10 @@ async function sendMessage(){
 
     });
 
+
+    if (requestImageData) {
+      lastImageData = requestImageData;
+    }
 
     /*
      * 回答ID。
@@ -2364,33 +2367,16 @@ async function sendMessage(){
     clearPhoto();
 
   }
-  catch(error){
-
-    /*
-     * ぽわぽわ削除。
-     */
+  catch{
 
     thinking.remove();
+    input.value = text;
 
+    if (messages.length && messages[messages.length - 1].role === "user") {
+      messages.pop();
+    }
 
-    /*
-     * エラー。
-     */
-
-    addAI(
-      "AIとの接続でエラーが発生しました。"
-    );
-
-
-    addAI(
-      "エラー詳細：\n" +
-      (
-        error.message ||
-        "不明なエラー"
-      )
-    );
-
-
+    addAI("送信できなかったよ。入力内容と写真は残してあるので、通信状況を確認してもう一度送ってね。");
     forceScrollBottom();
 
   }
@@ -2426,6 +2412,9 @@ window.addEventListener(
       [];
 
     imageData =
+      null;
+
+    lastImageData =
       null;
 
   }
