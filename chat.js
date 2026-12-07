@@ -624,6 +624,19 @@ button{
 
 }
 
+.math-keyboard-dock{
+  display:none;flex:none;width:100%;max-height: min(34vh,250px);overflow:auto;
+  background:#eef1f5;border-top:1px solid #d7dce3;padding:6px 10px;
+}
+.math-keyboard-dock.show{display:block}
+.math-keyboard-dock math-virtual-keyboard{
+  position:relative!important;inset:auto!important;transform:none!important;
+  width:min(760px,100%)!important;margin:0 auto!important;
+  box-shadow:none!important;z-index:1!important;
+}
+.math-keyboard-dock math-virtual-keyboard::part(container){
+  max-height: min(32vh,230px);
+}
 .hybrid-input{
   box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;min-height:48px;
   max-height:160px;overflow-y:auto;padding:11px 13px;border:1px solid #d1d5db;
@@ -656,23 +669,6 @@ math-virtual-keyboard{z-index:99999}
 }
 
 
-#mathField.math-input{
-  display:block;box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;
-  min-height:58px;max-height:150px;overflow-y:auto;padding:12px 14px;
-  border:2px solid #94a3b8;border-radius:14px;background:#fff;color:#111827;
-  font-size:25px;line-height:1.65;--selection-background-color:#bfdbfe;
-  --contains-highlight-background-color:#eff6ff;--caret-color:#2563eb;
-}
-#mathField.math-input:focus-within{
-  border-color:#2563eb;outline:3px solid rgba(37,99,235,.15);
-  box-shadow:0 0 0 2px rgba(37,99,235,.08);
-}
-#mathField.math-input::part(container){min-height:38px;padding:0}
-#mathField.math-input::part(content){min-height:38px}
-math-virtual-keyboard{z-index:99999}
-@media(max-width:600px){
-  #mathField.math-input{min-height:62px;max-height:135px;padding:12px;font-size:24px}
-}
 .crop-hint{margin:-5px 0 10px;color:#666;font-size:12px;line-height:1.5}
 
 #input{
@@ -1018,6 +1014,8 @@ math-virtual-keyboard{z-index:99999}
      INPUT
 ===================================================== -->
 
+<div id="mathKeyboardDock" class="math-keyboard-dock" aria-label="数式仮想キーボード"></div>
+
 <div class="composer">
 
   <div class="composer-inner">
@@ -1168,7 +1166,10 @@ if(config.subject==="math"){
       mathLiveReady=true;
       if(window.mathVirtualKeyboard){
         window.mathVirtualKeyboard.layouts=["numeric","symbols","greek"];
-        window.mathVirtualKeyboard.container=document.body;
+        window.mathVirtualKeyboard.container=document.getElementById("mathKeyboardDock");
+        window.mathVirtualKeyboard.addEventListener("virtual-keyboard-toggle",event=>{
+          document.getElementById("mathKeyboardDock").classList.toggle("show",!!event.detail.visible);
+        });
       }
       mathInsertButton.disabled=false;
     }catch(error){
@@ -1207,6 +1208,7 @@ if(config.subject==="math"){
     nextRange.collapse(true);
     selection.removeAllRanges();
     selection.addRange(nextRange);
+    document.getElementById("mathKeyboardDock").classList.add("show");
     field.focus();
     if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.show();
   });
@@ -2203,6 +2205,8 @@ async function sendMessage(){
    */
 
   input.replaceChildren();
+  if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.hide();
+  document.getElementById("mathKeyboardDock").classList.remove("show");
 
 
   waiting =
@@ -2397,6 +2401,8 @@ async function sendMessage(){
 
     thinking.remove();
     input.replaceChildren(...draftSnapshot);
+    if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.hide();
+    document.getElementById("mathKeyboardDock").classList.remove("show");
     input.querySelectorAll("math-field.inline-math[data-latex-snapshot]").forEach(field=>{
       field.setValue(field.getAttribute("data-latex-snapshot"));
       field.removeAttribute("data-latex-snapshot");
