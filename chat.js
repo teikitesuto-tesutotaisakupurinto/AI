@@ -2135,9 +2135,10 @@ async function sendMessage(){
 
 
   let text = input.value.trim();
+  let mathLatexToSend = "";
   if(config.subject === "math" && mathField && mathField.value){
-    const latex = typeof mathField.getValue === "function" ? mathField.getValue("latex") : mathField.value;
-    if(latex) text = [text, "\\(" + latex + "\\)"].filter(Boolean).join("\n\n");
+    mathLatexToSend = typeof mathField.getValue === "function" ? mathField.getValue("latex") : mathField.value;
+    if(mathLatexToSend) text = [text, "\\(" + mathLatexToSend + "\\)"].filter(Boolean).join("\n\n");
   }
 
 
@@ -2303,6 +2304,10 @@ async function sendMessage(){
       data.answer
     );
 
+    if(mathLatexToSend && typeof mathField.setValue === "function"){
+      mathField.setValue("");
+    }
+
 
     /*
      * 会話履歴。
@@ -2399,6 +2404,9 @@ async function sendMessage(){
 
     thinking.remove();
     input.value = text;
+    if(mathLatexToSend && typeof mathField.setValue === "function"){
+      mathField.setValue(mathLatexToSend);
+    }
 
     if (messages.length && messages[messages.length - 1].role === "user") {
       messages.pop();
