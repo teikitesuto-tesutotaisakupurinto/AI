@@ -1336,8 +1336,8 @@ function forceScrollBottom(){
 function normalizeMathOutput(source){
   let text=String(source ?? "");
   // AIが「sqrt(25)」と返した場合も、正しい平方根表示に変換する。
-  text=text.replace(/\bsqrt\s*\(\s*([^()\n]+?)\s*\)/gi,(_,v)=>"\\(\\sqrt{+v.trim()+"}\\)");
-  text=text.replace(/√\s*([0-9]+(?:\.[0-9]+)?)/g,(_,v)=>"\\(\\sqrt{+v+"}\\)");
+  text=text.replace(/\bsqrt\s*\(\s*([^()\n]+?)\s*\)/gi,(_,v)=>"\\(\\sqrt{" + v.trim() + "}\\)");
+  text=text.replace(/√\s*([0-9]+(?:\.[0-9]+)?)/g,(_,v)=>"\\(\\sqrt{" + v + "}\\)");
   // デリミタなしの代表的なLaTeX式を数式として囲む。
   text=text.replace(/(^|[：:、。]\s*)(\\(?:sqrt|frac|dfrac|tfrac)\s*\{[^{}]+\}(?:\s*\{[^{}]+\})?)/gm,
     (_,p,f)=>p+"\\("+f+"\\)");
