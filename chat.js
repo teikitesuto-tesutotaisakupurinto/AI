@@ -634,6 +634,19 @@ button{
 
 }
 
+
+.math-tools{width:min(760px,100%);margin:0 auto 7px}
+.math-toggle{border:1px solid #d8d8d8;border-radius:10px;background:#fff;padding:7px 11px;font-size:13px;color:#333}
+.math-panel{display:none;margin-top:8px;padding:9px;border:1px solid #dedede;border-radius:13px;background:#fafafa}
+.math-panel.open{display:block}
+#mathField{display:block;width:100%;min-height:48px;padding:9px 11px;border:1px solid #cfcfcf;border-radius:9px;background:#fff;font-size:21px}
+.math-key-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.math-key{min-width:42px;min-height:36px;padding:5px 9px;border:1px solid #ddd;border-radius:8px;background:#fff;color:#222;font-size:15px}
+.math-insert{margin-top:8px;padding:8px 12px;border:0;border-radius:9px;background:#222;color:#fff;font-size:13px}
+.math-note{margin:6px 0 0;color:#777;font-size:11px}
+@media(max-width:600px){.math-key{min-width:38px;min-height:34px}}
+.crop-hint{margin:-5px 0 10px;color:#666;font-size:12px;line-height:1.5}
+
 #input{
 
   flex:1;
@@ -979,6 +992,45 @@ button{
 
 <div class="composer">
 
+  <div class="math-tools" id="mathTools" style="display:none">
+    <button class="math-toggle" id="mathToggle" type="button" aria-expanded="false">数式を入力する</button>
+    <div class="math-panel" id="mathPanel">
+      <math-field id="mathField" virtual-keyboard-mode="manual" aria-label="数式入力欄"></math-field>
+      <div class="math-key-row" id="mathKeys">
+        <button class="math-key" type="button" data-latex="\\frac{#@}{#?}">分数</button>
+        <button class="math-key" type="button" data-latex="\\sqrt{#@}">√</button>
+        <button class="math-key" type="button" data-latex="^{#?}">x²</button>
+        <button class="math-key" type="button" data-latex="_{#?}">x₁</button>
+        <button class="math-key" type="button" data-latex="\\pi">π</button>
+        <button class="math-key" type="button" data-latex="\\theta">θ</button>
+        <button class="math-key" type="button" data-latex="\\times">×</button>
+        <button class="math-key" type="button" data-latex="\\div">÷</button>
+        <button class="math-key" type="button" data-latex="\\leq">≤</button>
+        <button class="math-key" type="button" data-latex="\\geq">≥</button>
+        <button class="math-key" type="button" data-latex="\\neq">≠</button>
+        <button class="math-key" type="button" data-latex="\\left(#@\\right)">（ ）</button>
+        <button class="math-key" type="button" data-latex="+">＋</button>
+        <button class="math-key" type="button" data-latex="-">－</button>
+        <button class="math-key" type="button" data-latex="=">＝</button>
+        <button class="math-key" type="button" data-latex="0">0</button>
+        <button class="math-key" type="button" data-latex="1">1</button>
+        <button class="math-key" type="button" data-latex="2">2</button>
+        <button class="math-key" type="button" data-latex="3">3</button>
+        <button class="math-key" type="button" data-latex="4">4</button>
+        <button class="math-key" type="button" data-latex="5">5</button>
+        <button class="math-key" type="button" data-latex="6">6</button>
+        <button class="math-key" type="button" data-latex="7">7</button>
+        <button class="math-key" type="button" data-latex="8">8</button>
+        <button class="math-key" type="button" data-latex="9">9</button>
+        <button class="math-key" type="button" data-latex="x">x</button>
+        <button class="math-key" type="button" data-latex="y">y</button>
+        <button class="math-key" type="button" data-latex="\\infty">∞</button>
+      </div>
+      <button class="math-insert" id="mathInsert" type="button">数式を本文に追加</button>
+      <p class="math-note">分数や累乗は、数式欄を選択してから入力できます。</p>
+    </div>
+  </div>
+
   <div class="composer-inner">
 
     <textarea
@@ -1016,6 +1068,7 @@ button{
     <h2 class="crop-title">
       写真を切り取る
     </h2>
+    <p class="crop-hint">枠の内側をドラッグすると移動、四隅の白い丸をドラッグするとサイズ変更できます。枠の外からドラッグすると範囲を新しく選び直せます。</p>
 
 
     <div class="crop-stage">
@@ -1107,6 +1160,46 @@ const cropCanvas =
   document.getElementById(
     "cropCanvas"
   );
+
+const mathTools = document.getElementById("mathTools");
+const mathToggle = document.getElementById("mathToggle");
+const mathPanel = document.getElementById("mathPanel");
+const mathField = document.getElementById("mathField");
+
+if(config.subject === "math"){
+  mathTools.style.display = "block";
+  const mathLiveScript = document.createElement("script");
+  mathLiveScript.src = "https://cdn.jsdelivr.net/npm/mathlive";
+  mathLiveScript.defer = true;
+  mathLiveScript.onerror = () => {
+    const note = document.querySelector(".math-note");
+    if(note) note.textContent = "数式入力機能を読み込めませんでした。通常の文章入力を利用してください。";
+  };
+  document.head.appendChild(mathLiveScript);
+
+  mathToggle.addEventListener("click",()=>{
+    const open = mathPanel.classList.toggle("open");
+    mathToggle.setAttribute("aria-expanded",String(open));
+    mathToggle.textContent = open ? "数式入力を閉じる" : "数式を入力する";
+    if(open) mathField.focus();
+  });
+
+  document.getElementById("mathKeys").addEventListener("click",event=>{
+    const button = event.target.closest("[data-latex]");
+    if(!button || typeof mathField.insert !== "function") return;
+    mathField.focus();
+    mathField.insert(button.dataset.latex);
+  });
+
+  document.getElementById("mathInsert").addEventListener("click",()=>{
+    const latex = typeof mathField.getValue === "function" ? mathField.getValue("latex") : mathField.value;
+    if(!latex) return;
+    const token = "\\(" + latex + "\\)";
+    input.value = [input.value.trim(),token].filter(Boolean).join(" ");
+    mathField.setValue("");
+    input.focus();
+  });
+}
 
 
 /* =========================================================
@@ -1739,6 +1832,10 @@ function drawCrop(){
     cropRect.width,
     cropRect.height
   );
+  const handlePoints=[[cropRect.x,cropRect.y],[cropRect.x+cropRect.width,cropRect.y],
+    [cropRect.x,cropRect.y+cropRect.height],[cropRect.x+cropRect.width,cropRect.y+cropRect.height]];
+  ctx.fillStyle="#fff";ctx.strokeStyle="#2563eb";ctx.lineWidth=2;
+  for(const [x,y] of handlePoints){ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.stroke();}
 
 }
 
@@ -1786,124 +1883,52 @@ function pointerPosition(
 }
 
 
-cropCanvas.addEventListener(
-  "pointerdown",
-  event => {
+let cropInteraction = null;
 
-    const point =
-      pointerPosition(
-        event
-      );
-
-
-    if(
-      point.x >= cropRect.x &&
-      point.x <=
-        cropRect.x +
-        cropRect.width &&
-      point.y >= cropRect.y &&
-      point.y <=
-        cropRect.y +
-        cropRect.height
-    ){
-
-      dragging =
-        true;
-
-
-      dragStart = {
-
-        x:
-          point.x -
-          cropRect.x,
-
-        y:
-          point.y -
-          cropRect.y
-
-      };
-
-
-      cropCanvas.setPointerCapture(
-        event.pointerId
-      );
-
-    }
-
+function cropHandleAt(point){
+  const handles=[["nw",cropRect.x,cropRect.y],["ne",cropRect.x+cropRect.width,cropRect.y],
+    ["sw",cropRect.x,cropRect.y+cropRect.height],["se",cropRect.x+cropRect.width,cropRect.y+cropRect.height]];
+  for(const [name,x,y] of handles) if(Math.hypot(point.x-x,point.y-y)<=18) return name;
+  return null;
+}
+function clampCropRect(rect){
+  rect.x=Math.max(0,Math.min(cropCanvas.width-24,rect.x));
+  rect.y=Math.max(0,Math.min(cropCanvas.height-24,rect.y));
+  rect.width=Math.max(24,Math.min(cropCanvas.width-rect.x,rect.width));
+  rect.height=Math.max(24,Math.min(cropCanvas.height-rect.y,rect.height));
+  return rect;
+}
+cropCanvas.addEventListener("pointerdown",event=>{
+  if(!cropRect) return;
+  const point=pointerPosition(event), handle=cropHandleAt(point);
+  const inside=point.x>=cropRect.x&&point.x<=cropRect.x+cropRect.width&&point.y>=cropRect.y&&point.y<=cropRect.y+cropRect.height;
+  if(handle) cropInteraction={mode:"resize",handle,start:point,rect:{...cropRect}};
+  else if(inside) cropInteraction={mode:"move",start:point,rect:{...cropRect}};
+  else {cropInteraction={mode:"draw",start:point,rect:{...cropRect}};cropRect={x:point.x,y:point.y,width:24,height:24};}
+  cropCanvas.setPointerCapture(event.pointerId);drawCrop();
+});
+cropCanvas.addEventListener("pointermove",event=>{
+  if(!cropInteraction) return;
+  const point=pointerPosition(event),dx=point.x-cropInteraction.start.x,dy=point.y-cropInteraction.start.y,base=cropInteraction.rect;
+  if(cropInteraction.mode==="move"){
+    cropRect={x:Math.max(0,Math.min(cropCanvas.width-base.width,base.x+dx)),y:Math.max(0,Math.min(cropCanvas.height-base.height,base.y+dy)),width:base.width,height:base.height};
+  }else if(cropInteraction.mode==="draw"){
+    const sx=cropInteraction.start.x,sy=cropInteraction.start.y;
+    const ex=Math.max(0,Math.min(cropCanvas.width,point.x)),ey=Math.max(0,Math.min(cropCanvas.height,point.y));
+    cropRect={x:Math.min(sx,ex),y:Math.min(sy,ey),width:Math.abs(ex-sx),height:Math.abs(ey-sy)};
+  }else{
+    let l=base.x,t=base.y,r=base.x+base.width,b=base.y+base.height;const h=cropInteraction.handle;
+    if(h.includes("w"))l=Math.max(0,Math.min(r-24,base.x+dx));
+    if(h.includes("e"))r=Math.max(l+24,Math.min(cropCanvas.width,base.x+base.width+dx));
+    if(h.includes("n"))t=Math.max(0,Math.min(b-24,base.y+dy));
+    if(h.includes("s"))b=Math.max(t+24,Math.min(cropCanvas.height,base.y+base.height+dy));
+    cropRect={x:l,y:t,width:r-l,height:b-t};
   }
-);
-
-
-cropCanvas.addEventListener(
-  "pointermove",
-  event => {
-
-    if(!dragging){
-      return;
-    }
-
-
-    const point =
-      pointerPosition(
-        event
-      );
-
-
-    let x =
-      point.x -
-      dragStart.x;
-
-
-    let y =
-      point.y -
-      dragStart.y;
-
-
-    x =
-      Math.max(
-        0,
-        Math.min(
-          x,
-          cropCanvas.width -
-          cropRect.width
-        )
-      );
-
-
-    y =
-      Math.max(
-        0,
-        Math.min(
-          y,
-          cropCanvas.height -
-          cropRect.height
-        )
-      );
-
-
-    cropRect.x =
-      x;
-
-
-    cropRect.y =
-      y;
-
-
-    drawCrop();
-
-  }
-);
-
-
-cropCanvas.addEventListener(
-  "pointerup",
-  () => {
-
-    dragging =
-      false;
-
-  }
-);
+  cropRect=clampCropRect(cropRect);drawCrop();
+});
+function finishCropInteraction(){cropInteraction=null;}
+cropCanvas.addEventListener("pointerup",finishCropInteraction);
+cropCanvas.addEventListener("pointercancel",finishCropInteraction);
 
 
 /* =========================================================
@@ -2109,8 +2134,11 @@ async function sendMessage(){
   }
 
 
-  const text =
-    input.value.trim();
+  let text = input.value.trim();
+  if(config.subject === "math" && mathField && mathField.value){
+    const latex = typeof mathField.getValue === "function" ? mathField.getValue("latex") : mathField.value;
+    if(latex) text = [text, "\\(" + latex + "\\)"].filter(Boolean).join("\n\n");
+  }
 
 
   if(
