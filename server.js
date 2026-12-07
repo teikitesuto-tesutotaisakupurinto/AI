@@ -76,7 +76,33 @@ function validateImageData(value) {
   if (!match) return { ok: false };
   const bytes = Buffer.from(match[2], "base64");
   if (!bytes.length || bytes.length > 4 * 1024 * 1024) return { ok: false };
+
+  // MIME申告だけでなく、実データのシグネチャも確認する。
+  const format = match[1];
+  const validSignature =
+    (format === "jpeg" && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
+    (format === "png" && bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) ||
+    (format === "webp" && bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP");
+  if (!validSignature) return { ok: false };
   return { ok: true, value };
+}
+
+function protectChatOrigin(req, res, next) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.get("sec-fetch-site") === "cross-site") {
+    return res.status(403).json({ error: "このリクエストは許可されていません。" });
+  }
+  const origin = req.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).host !== req.get("host")) {
+        return res.status(403).json({ error: "このリクエストは許可されていません。" });
+      }
+    } catch {
+      return res.status(403).json({ error: "このリクエストは許可されていません。" });
+    }
+  }
+  next();
 }
 
 function validateChatMessages(value) {
@@ -1790,6 +1816,7 @@ async function requestGroq(
 
 app.post(
   "/api/chat",
+  protectChatOrigin,
   chatRateLimit,
   async (
     req,
