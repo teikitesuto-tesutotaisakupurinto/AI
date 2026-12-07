@@ -624,6 +624,23 @@ button{
 
 }
 
+.hybrid-input{
+  box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;min-height:48px;
+  max-height:160px;overflow-y:auto;padding:11px 13px;border:1px solid #d1d5db;
+  border-radius:12px;background:#fff;color:#111827;font-size:16px;line-height:1.6;
+  white-space:pre-wrap;overflow-wrap:anywhere;outline:none;
+}
+.hybrid-input:focus{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.hybrid-input:empty:before{content:attr(data-placeholder);color:#9ca3af;pointer-events:none}
+.hybrid-input math-field.inline-math{
+  display:inline-block;min-width:1.5em;max-width:100%;margin:0 2px;padding:0 2px;
+  border:1px solid #bfdbfe;border-radius:5px;background:#eff6ff;color:#111827;
+  vertical-align:middle;font-size:1.12em;--selection-background-color:#bfdbfe;
+}
+.math-insert-button{flex:0 0 auto;align-self:flex-end;min-height:42px;padding:0 12px;
+  border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#1e293b;font-weight:600}
+math-virtual-keyboard{z-index:99999}
+@media(max-width:600px){.hybrid-input{min-height:48px;font-size:16px}.math-insert-button{padding:0 10px}}
 .composer-inner{
 
   width:min(760px,100%);
@@ -1005,20 +1022,16 @@ math-virtual-keyboard{z-index:99999}
 
   <div class="composer-inner">
 
-    <textarea
+    <div
       id="input"
-      rows="2"
-      placeholder="質問を入力…"
-    ></textarea>
-    <math-field
-      id="mathField"
-      class="math-input"
-      style="display:none"
-      virtual-keyboard-mode="onfocus"
-      smart-mode
-      aria-label="数学の質問入力欄"
-      placeholder="ここに数式・質問を入力"
-    ></math-field>
+      class="hybrid-input"
+      contenteditable="true"
+      role="textbox"
+      aria-multiline="true"
+      aria-label="質問入力欄"
+      data-placeholder="質問を入力… 数式は「数式」から挿入"
+    ></div>
+    <button id="mathInsertButton" class="math-insert-button" type="button" aria-label="数式を挿入">数式</button>
 
 
     <button
@@ -1092,7 +1105,7 @@ math-virtual-keyboard{z-index:99999}
    ELEMENTS
 ========================================================= */
 
-let input =
+const input =
   document.getElementById(
     "input"
   );
@@ -1142,49 +1155,61 @@ const cropCanvas =
     "cropCanvas"
   );
 
-const mathField = document.getElementById("mathField");
-const plainInput = input;
+const mathInsertButton=document.getElementById("mathInsertButton");
+let mathLiveReady=false;
 
-if(config.subject === "math"){
-  // 数学ではチャットの入力欄そのものをMathLiveに置き換える。
-  // 別の数式欄や「本文に追加」ボタンは設けない。
-  plainInput.style.display = "none";
-  mathField.style.display = "block";
-  input = mathField;
-
-  const mathLiveScript = document.createElement("script");
-  mathLiveScript.src = "https://cdn.jsdelivr.net/npm/mathlive@0.111.4";
-  mathLiveScript.async = true;
-  mathLiveScript.onload = async () => {
-    try {
+if(config.subject==="math"){
+  const mathLiveScript=document.createElement("script");
+  mathLiveScript.src="https://cdn.jsdelivr.net/npm/mathlive@0.111.4";
+  mathLiveScript.async=true;
+  mathLiveScript.onload=async()=>{
+    try{
       await customElements.whenDefined("math-field");
-      if(typeof mathField.getValue !== "function" || typeof mathField.setValue !== "function"){
-        throw new Error("MathLive input unavailable");
-      }
-      mathField.setAttribute("virtual-keyboard-mode","onfocus");
-      mathField.setAttribute("smart-mode","");
+      mathLiveReady=true;
       if(window.mathVirtualKeyboard){
         window.mathVirtualKeyboard.layouts=["numeric","symbols","greek"];
         window.mathVirtualKeyboard.container=document.body;
       }
-      mathField.style.display="block";
-      mathField.focus();
-      if(window.mathVirtualKeyboard) window.mathVirtualKeyboard.show();
+      mathInsertButton.disabled=false;
     }catch(error){
       console.error("MathLive initialization error:",error);
-      mathField.style.display="none";
-      plainInput.style.display="block";
-      input=plainInput;
-      plainInput.placeholder="数式入力を読み込めませんでした。文章で質問を入力してください。";
+      mathInsertButton.disabled=true;
     }
   };
-  mathLiveScript.onerror=()=>{
-    mathField.style.display="none";
-    plainInput.style.display="block";
-    input=plainInput;
-    plainInput.placeholder="数式入力を読み込めませんでした。文章で質問を入力してください。";
-  };
+  mathLiveScript.onerror=()=>{mathInsertButton.disabled=true;};
+  mathInsertButton.disabled=true;
   document.head.appendChild(mathLiveScript);
+
+  mathInsertButton.addEventListener("click",()=>{
+    if(!mathLiveReady)return;
+    input.focus();
+    const selection=window.getSelection();
+    let range=null;
+    if(selection&&selection.rangeCount&&input.contains(selection.anchorNode)){
+      range=selection.getRangeAt(0).cloneRange();
+    }else{
+      range=document.createRange();
+      range.selectNodeContents(input);
+      range.collapse(false);
+    }
+    const field=document.createElement("math-field");
+    field.className="inline-math";
+    field.setAttribute("virtual-keyboard-mode","onfocus");
+    field.setAttribute("smart-mode","");
+    field.setAttribute("aria-label","数式");
+    field.setAttribute("placeholder","数式");
+    range.deleteContents();
+    range.insertNode(field);
+    const spacer=document.createTextNode("\u00a0");
+    field.after(spacer);
+    const nextRange=document.createRange();
+    nextRange.setStartAfter(spacer);
+    nextRange.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(nextRange);
+    field.focus();
+    if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.show();
+  });
 }
 
 
@@ -2073,23 +2098,12 @@ send.onclick =
   sendMessage;
 
 
-input.addEventListener(
-  "keydown",
-  event => {
-
-    if(
-      event.key === "Enter" &&
-      !event.shiftKey
-    ){
-
-      event.preventDefault();
-
-      sendMessage();
-
-    }
-
+input.addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.shiftKey){
+    event.preventDefault();
+    sendMessage();
   }
-);
+});
 
 
 /* =========================================================
@@ -2103,14 +2117,19 @@ async function sendMessage(){
   }
 
 
-  let text = "";
-  let mathLatexToSend = "";
-  if(config.subject === "math" && input === mathField){
-    mathLatexToSend = mathField.getValue("latex").trim();
-    text = mathLatexToSend ? "\\(" + mathLatexToSend + "\\)" : "";
-  }else{
-    text = input.value.trim();
-  }
+  const extractHybridContent=()=>{
+    let output="";
+    for(const node of input.childNodes){
+      if(node.nodeType===Node.TEXT_NODE){output+=node.textContent;}
+      else if(node.nodeType===Node.ELEMENT_NODE&&node.matches("math-field.inline-math")){
+        const latex=node.getValue("latex").trim();
+        if(latex)output+="\\("+latex+"\\)";
+      }else if(node.nodeName==="BR"){output+="\n";}
+      else if(node.nodeType===Node.ELEMENT_NODE){output+=node.innerText||"";}
+    }
+    return output.trim();
+  };
+  let text=extractHybridContent();
 
 
   if(
@@ -2177,11 +2196,7 @@ async function sendMessage(){
    * 入力欄だけ空にする。
    */
 
-  if(config.subject === "math" && input === mathField){
-    mathField.setValue("");
-  }else{
-    input.value = "";
-  }
+  input.replaceChildren();
 
 
   waiting =
@@ -2377,11 +2392,7 @@ async function sendMessage(){
   catch{
 
     thinking.remove();
-    if(config.subject === "math" && input === mathField){
-      mathField.setValue(mathLatexToSend);
-    }else{
-      input.value = text;
-    }
+    input.replaceChildren(document.createTextNode(text));
 
     if (messages.length && messages[messages.length - 1].role === "user") {
       messages.pop();
