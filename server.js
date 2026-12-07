@@ -20,8 +20,8 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: "8mb", strict: true, type: "application/json" }));
 
 const CHAT_RATE_WINDOW_MS = 60000;
-const CHAT_RATE_LIMIT = 15;
-const CHAT_MAX_CONCURRENT = 8;
+const CHAT_RATE_LIMIT = 120;
+const CHAT_MAX_CONCURRENT = 20;
 const chatRateBuckets = new Map();
 let activeChatRequests = 0;
 
