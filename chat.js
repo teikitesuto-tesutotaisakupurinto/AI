@@ -604,39 +604,23 @@ button{
 ========================================================= */
 
 .composer{
-
-  position:fixed;
-
-  left:0;
-  right:0;
-  bottom:0;
-
-  z-index:20;
-
-  padding:
-    9px
-    10px
-    calc(9px + env(safe-area-inset-bottom));
-
-  background:rgba(255,255,255,.97);
-
+  position:fixed;left:0;right:0;bottom:0;z-index:20;
+  display:flex;flex-direction:column;
+  padding:0 10px calc(9px + env(safe-area-inset-bottom));
+  background:rgba(255,255,255,.98);
   border-top:1px solid #ddd;
-
 }
-
 .math-keyboard-dock{
-  display:none;flex:none;width:100%;max-height: min(34vh,250px);overflow:auto;
-  background:#eef1f5;border-top:1px solid #d7dce3;padding:6px 10px;
+  position:relative;display:block;flex:none;width:100%;height:0;min-height:0;
+  overflow:hidden;background:#f3f4f6;border-bottom:1px solid transparent;
+  padding:0;transition:height .12s ease;
 }
-.math-keyboard-dock.show{display:block}
+.math-keyboard-dock.show{border-bottom-color:#e5e7eb}
 .math-keyboard-dock math-virtual-keyboard{
-  position:relative!important;inset:auto!important;transform:none!important;
-  width:min(760px,100%)!important;margin:0 auto!important;
-  box-shadow:none!important;z-index:1!important;
+  position:absolute!important;left:0!important;right:0!important;bottom:0!important;top:auto!important;
+  width:min(760px,100%)!important;margin:0 auto!important;z-index:1!important;
 }
-.math-keyboard-dock math-virtual-keyboard::part(container){
-  max-height: min(32vh,230px);
-}
+body{--keyboard-zindex:99999;--keycap-height:30px;--keycap-gap:3px;}
 .hybrid-input{
   box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;min-height:48px;
   max-height:160px;overflow-y:auto;padding:11px 13px;border:1px solid #d1d5db;
@@ -1014,9 +998,9 @@ math-virtual-keyboard{z-index:99999}
      INPUT
 ===================================================== -->
 
-<div id="mathKeyboardDock" class="math-keyboard-dock" aria-label="数式仮想キーボード"></div>
-
 <div class="composer">
+
+  <div id="mathKeyboardDock" class="math-keyboard-dock" aria-label="数式仮想キーボード"></div>
 
   <div class="composer-inner">
 
@@ -1165,11 +1149,20 @@ if(config.subject==="math"){
       await customElements.whenDefined("math-field");
       mathLiveReady=true;
       if(window.mathVirtualKeyboard){
+        const dock=document.getElementById("mathKeyboardDock");
         window.mathVirtualKeyboard.layouts=["numeric","symbols","greek"];
-        window.mathVirtualKeyboard.container=document.getElementById("mathKeyboardDock");
-        window.mathVirtualKeyboard.addEventListener("virtual-keyboard-toggle",event=>{
-          document.getElementById("mathKeyboardDock").classList.toggle("show",!!event.detail.visible);
-        });
+        window.mathVirtualKeyboard.container=dock;
+        const syncKeyboardLayout=()=>{
+          const visible=window.mathVirtualKeyboard.visible;
+          const height=visible?Math.ceil(window.mathVirtualKeyboard.boundingRect.height):0;
+          dock.classList.toggle("show",visible);
+          dock.style.height=height+"px";
+          const composer=document.querySelector(".composer");
+          if(composer) body.style.paddingBottom=(composer.getBoundingClientRect().height+24)+"px";
+        };
+        window.mathVirtualKeyboard.addEventListener("geometrychange",syncKeyboardLayout);
+        window.addEventListener("resize",syncKeyboardLayout);
+        window.mathVirtualKeyboard.addEventListener("virtual-keyboard-toggle",syncKeyboardLayout);
       }
       mathInsertButton.disabled=false;
     }catch(error){
@@ -1195,7 +1188,8 @@ if(config.subject==="math"){
     }
     const field=document.createElement("math-field");
     field.className="inline-math";
-    field.setAttribute("virtual-keyboard-mode","onfocus");
+    field.setAttribute("virtual-keyboard-mode","manual");
+    field.mathVirtualKeyboardPolicy="manual";
     field.setAttribute("smart-mode","");
     field.setAttribute("aria-label","数式");
     field.setAttribute("placeholder","数式");
@@ -1208,9 +1202,20 @@ if(config.subject==="math"){
     nextRange.collapse(true);
     selection.removeAllRanges();
     selection.addRange(nextRange);
-    document.getElementById("mathKeyboardDock").classList.add("show");
     field.focus();
-    if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.show();
+    if(window.mathVirtualKeyboard){
+      window.mathVirtualKeyboard.show();
+      requestAnimationFrame(()=>{
+        requestAnimationFrame(()=>{
+          const dock=document.getElementById("mathKeyboardDock");
+          const height=Math.ceil(window.mathVirtualKeyboard.boundingRect.height);
+          dock.classList.add("show");
+          dock.style.height=height+"px";
+          const composer=document.querySelector(".composer");
+          if(composer)body.style.paddingBottom=(composer.getBoundingClientRect().height+24)+"px";
+        });
+      });
+    }
   });
 }
 
@@ -2207,6 +2212,8 @@ async function sendMessage(){
   input.replaceChildren();
   if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.hide();
   document.getElementById("mathKeyboardDock").classList.remove("show");
+  document.getElementById("mathKeyboardDock").style.height="0px";
+  body.style.paddingBottom="170px";
 
 
   waiting =
@@ -2403,6 +2410,8 @@ async function sendMessage(){
     input.replaceChildren(...draftSnapshot);
     if(window.mathVirtualKeyboard)window.mathVirtualKeyboard.hide();
     document.getElementById("mathKeyboardDock").classList.remove("show");
+    document.getElementById("mathKeyboardDock").style.height="0px";
+    body.style.paddingBottom="170px";
     input.querySelectorAll("math-field.inline-math[data-latex-snapshot]").forEach(field=>{
       field.setValue(field.getAttribute("data-latex-snapshot"));
       field.removeAttribute("data-latex-snapshot");
