@@ -639,16 +639,23 @@ button{
 }
 
 
-.math-tools{width:min(760px,100%);margin:0 auto 7px}
-.math-toggle{border:1px solid #d8d8d8;border-radius:10px;background:#fff;padding:7px 11px;font-size:13px;color:#333}
-.math-panel{display:none;margin-top:8px;padding:9px;border:1px solid #dedede;border-radius:13px;background:#fafafa}
+.math-tools{width:min(760px,100%);margin:0 auto 9px}
+.math-toggle{display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;padding:9px 13px;font-size:14px;font-weight:600;color:#1e293b}
+.math-toggle:disabled{opacity:.55}
+.math-panel{display:none;margin-top:8px;padding:12px;border:1px solid #cbd5e1;border-radius:13px;background:#f8fafc;box-shadow:0 2px 8px rgba(15,23,42,.06)}
 .math-panel.open{display:block}
-#mathField{display:block;width:100%;min-height:48px;padding:9px 11px;border:1px solid #cfcfcf;border-radius:9px;background:#fff;font-size:21px}
-.math-key-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.math-key{min-width:42px;min-height:36px;padding:5px 9px;border:1px solid #ddd;border-radius:8px;background:#fff;color:#222;font-size:15px}
-.math-insert{margin-top:8px;padding:8px 12px;border:0;border-radius:9px;background:#222;color:#fff;font-size:13px}
-.math-note{margin:6px 0 0;color:#777;font-size:11px}
-@media(max-width:600px){.math-key{min-width:38px;min-height:34px}}
+.math-field-label{display:block;margin:0 0 6px;color:#334155;font-size:12px;font-weight:600}
+#mathField{display:block;box-sizing:border-box;width:100%;min-height:64px;padding:12px 14px;border:2px solid #94a3b8;border-radius:10px;background:#fff;color:#111827;font-size:25px;line-height:1.6;--selection-background-color:#bfdbfe;--contains-highlight-background-color:#eff6ff}
+#mathField:focus-within{border-color:#2563eb;outline:2px solid rgba(37,99,235,.13)}
+#mathField::part(container){min-height:38px}
+.math-key-title{margin:11px 0 6px;color:#475569;font-size:12px;font-weight:700}
+.math-key-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:8px}
+.math-key{min-width:0;min-height:42px;padding:7px 5px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#1e293b;font-size:14px;font-weight:600;white-space:normal}
+.math-key:active{background:#dbeafe;border-color:#60a5fa}
+.math-key:disabled{opacity:.45}
+.math-insert{margin-top:10px;padding:10px 15px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-size:14px;font-weight:600}
+.math-note{margin:7px 0 0;color:#64748b;font-size:12px;line-height:1.5}
+@media(max-width:600px){.math-panel{padding:9px}.math-key-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.math-key{min-height:40px;font-size:13px}#mathField{min-height:60px;font-size:23px}}
 .crop-hint{margin:-5px 0 10px;color:#666;font-size:12px;line-height:1.5}
 
 #input{
@@ -999,10 +1006,11 @@ button{
   <div class="math-tools" id="mathTools" style="display:none">
     <button class="math-toggle" id="mathToggle" type="button" aria-expanded="false">数式を入力する</button>
     <div class="math-panel" id="mathPanel">
-      <math-field id="mathField" virtual-keyboard-mode="manual" aria-label="数式入力欄"></math-field>
+      <label class="math-field-label" for="mathField">数式の入力・確認（数式はここに正しく表示されます）</label>
+      <math-field id="mathField" virtual-keyboard-mode="manual" aria-label="数式入力欄" placeholder="ここに数式を入力"></math-field>
       <div class="math-key-row" id="mathKeys">
         <button class="math-key" type="button" data-latex="\\frac{#@}{#?}">分数</button>
-        <button class="math-key" type="button" data-latex="\\sqrt{#@}">√</button>
+        <button class="math-key" type="button" data-latex="\\sqrt{#@}">平方根 √</button>
         <button class="math-key" type="button" data-latex="^{#?}">x²</button>
         <button class="math-key" type="button" data-latex="_{#?}">x₁</button>
         <button class="math-key" type="button" data-latex="\\pi">π</button>
@@ -1031,7 +1039,7 @@ button{
         <button class="math-key" type="button" data-latex="\\infty">∞</button>
       </div>
       <button class="math-insert" id="mathInsert" type="button">数式を本文に追加</button>
-      <p class="math-note">分数や累乗は、数式欄を選択してから入力できます。</p>
+      <p class="math-note">ボタンを押すと数式の形が入ります。英語の数式命令ではなく、分数・平方根などの形で表示されます。</p>
     </div>
   </div>
 
@@ -1198,10 +1206,14 @@ if(config.subject === "math"){
   };
   document.head.appendChild(mathLiveScript);
 
+  // 数学画面では入力パネルを最初から表示し、利用者が見失わないようにする。
+  mathPanel.classList.add("open");
+  mathToggle.setAttribute("aria-expanded","true");
+  mathToggle.textContent="数式入力を閉じる";
   mathToggle.addEventListener("click",()=>{
-    const open = mathPanel.classList.toggle("open");
+    const open=mathPanel.classList.toggle("open");
     mathToggle.setAttribute("aria-expanded",String(open));
-    mathToggle.textContent = open ? "数式入力を閉じる" : "数式を入力する";
+    mathToggle.textContent=open?"数式入力を閉じる":"数式を入力する";
     if(open) mathField.focus();
   });
 
