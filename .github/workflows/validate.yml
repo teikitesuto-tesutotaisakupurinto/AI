@@ -1,4 +1,5 @@
 name: AI chat validation
+# Runs syntax and static-route checks for every main-branch update.
 
 on:
   push:
