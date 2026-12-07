@@ -1143,11 +1143,11 @@ const cropCanvas =
   );
 
 const mathField = document.getElementById("mathField");
+const plainInput = input;
 
 if(config.subject === "math"){
   // 数学ではチャットの入力欄そのものをMathLiveに置き換える。
   // 別の数式欄や「本文に追加」ボタンは設けない。
-  const plainInput = input;
   plainInput.style.display = "none";
   mathField.style.display = "block";
   input = mathField;
@@ -1172,11 +1172,17 @@ if(config.subject === "math"){
       if(window.mathVirtualKeyboard) window.mathVirtualKeyboard.show();
     }catch(error){
       console.error("MathLive initialization error:",error);
-      mathField.setAttribute("placeholder","数式入力を読み込めませんでした。再読み込みしてください。");
+      mathField.style.display="none";
+      plainInput.style.display="block";
+      input=plainInput;
+      plainInput.placeholder="数式入力を読み込めませんでした。文章で質問を入力してください。";
     }
   };
   mathLiveScript.onerror=()=>{
-    mathField.setAttribute("placeholder","数式入力を読み込めませんでした。再読み込みしてください。");
+    mathField.style.display="none";
+    plainInput.style.display="block";
+    input=plainInput;
+    plainInput.placeholder="数式入力を読み込めませんでした。文章で質問を入力してください。";
   };
   document.head.appendChild(mathLiveScript);
 }
@@ -2171,8 +2177,11 @@ async function sendMessage(){
    * 入力欄だけ空にする。
    */
 
-  input.value =
-    "";
+  if(config.subject === "math" && input === mathField){
+    mathField.setValue("");
+  }else{
+    input.value = "";
+  }
 
 
   waiting =
