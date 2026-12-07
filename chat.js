@@ -92,12 +92,16 @@ function loadMathJax(){
         script.async = true;
 
 
-        script.onload = ()=>{
-
-          mathJaxReady = true;
-
-          resolve();
-
+        script.onload = async ()=>{
+          try {
+            if (window.MathJax?.startup?.promise) await window.MathJax.startup.promise;
+            if (typeof window.MathJax?.typesetPromise !== "function") throw new Error("MathJax初期化失敗");
+            mathJaxReady = true;
+            resolve();
+          } catch(error) {
+            mathJaxLoading = null;
+            reject(error);
+          }
         };
 
 
@@ -1168,12 +1172,29 @@ const mathField = document.getElementById("mathField");
 
 if(config.subject === "math"){
   mathTools.style.display = "block";
+  mathToggle.disabled = true;
+  document.getElementById("mathInsert").disabled = true;
+  document.querySelectorAll("#mathKeys .math-key").forEach(button=>button.disabled=true);
   const mathLiveScript = document.createElement("script");
-  mathLiveScript.src = "https://cdn.jsdelivr.net/npm/mathlive";
-  mathLiveScript.defer = true;
+  mathLiveScript.src = "https://cdn.jsdelivr.net/npm/mathlive@0.111.4";
+  mathLiveScript.async = true;
+  mathLiveScript.onload = async () => {
+    try {
+      await customElements.whenDefined("math-field");
+      if(typeof mathField.getValue!=="function" || typeof mathField.insert!=="function") throw new Error("math-field unavailable");
+      mathToggle.disabled=false;
+      document.getElementById("mathInsert").disabled=false;
+      document.querySelectorAll("#mathKeys .math-key").forEach(button=>button.disabled=false);
+      if(window.mathVirtualKeyboard) window.mathVirtualKeyboard.layouts=["numeric","symbols","greek"];
+    } catch(error) {
+      const note=document.querySelector(".math-note");
+      if(note) note.textContent="数式入力を初期化できませんでした。ページを再読み込みしてください。";
+      console.error(error);
+    }
+  };
   mathLiveScript.onerror = () => {
     const note = document.querySelector(".math-note");
-    if(note) note.textContent = "数式入力機能を読み込めませんでした。通常の文章入力を利用してください。";
+    if(note) note.textContent = "数式入力を読み込めませんでした。ページを再読み込みしてください。";
   };
   document.head.appendChild(mathLiveScript);
 
@@ -1312,46 +1333,31 @@ function forceScrollBottom(){
    MathJaxで数式を表示
 ========================================================= */
 
-async function typesetMessage(
-  element
-){
-
-  if(!element){
-    return;
-  }
-
-
-  try{
-
-    await loadMathJax();
-
-
-    if(
-      window.MathJax &&
-      typeof
-        window.MathJax.typesetPromise ===
-          "function"
-    ){
-
-      await window.MathJax
-        .typesetPromise([
-          element
-        ]);
-
-    }
-
-  }
-  catch(error){
-
-    console.error(
-      "MathJax typeset error:",
-      error
-    );
-
-  }
-
+function normalizeMathOutput(source){
+  let text=String(source ?? "");
+  // AIが「sqrt(25)」と返した場合も、正しい平方根表示に変換する。
+  text=text.replace(/\bsqrt\s*\(\s*([^()\n]+?)\s*\)/gi,(_,v)=>"\\\\(\\\\sqrt{"+v.trim()+"}\\\\)");
+  text=text.replace(/√\s*([0-9]+(?:\.[0-9]+)?)/g,(_,v)=>"\\\\(\\\\sqrt{"+v+"}\\\\)");
+  // デリミタなしの代表的なLaTeX式を数式として囲む。
+  text=text.replace(/(^|[：:、。]\s*)(\\\\(?:sqrt|frac|dfrac|tfrac)\s*\{[^{}]+\}(?:\s*\{[^{}]+\})?)/gm,
+    (_,p,f)=>p+"\\\\("+f+"\\\\)");
+  return text;
 }
 
+async function typesetMessage(element){
+  if(!element) return;
+  try{
+    await loadMathJax();
+    await window.MathJax.typesetPromise([element]);
+  }catch(error){
+    console.error("MathJax typeset error:",error);
+    element.textContent=element.textContent
+      .replace(/\\\\(?:sqrt|frac|dfrac|tfrac|mathrm|text)\b/g,"数式")
+      .replace(/\bsqrt\s*\(/gi,"平方根（")
+      .replace(/\bfrac\b/gi,"分数");
+    element.setAttribute("data-math-render-error","true");
+  }
+}
 
 /* =========================================================
    MESSAGE
@@ -1388,9 +1394,7 @@ function addMessage(
    */
 
   bubble.textContent =
-    String(
-      text ?? ""
-    );
+    normalizeMathOutput(text);
 
 
   row.appendChild(
