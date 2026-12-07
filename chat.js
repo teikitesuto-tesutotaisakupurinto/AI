@@ -639,18 +639,23 @@ button{
 }
 
 
-.math-tools{width:min(760px,100%);margin:0 auto 9px}
-.math-toggle{display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;padding:9px 13px;font-size:14px;font-weight:600;color:#1e293b}
-.math-toggle:disabled{opacity:.55}
-.math-panel{display:none;margin-top:8px;padding:12px;border:1px solid #cbd5e1;border-radius:13px;background:#f8fafc;box-shadow:0 2px 8px rgba(15,23,42,.06)}
-.math-panel.open{display:block}
-.math-field-label{display:block;margin:0 0 6px;color:#334155;font-size:12px;font-weight:600}
-#mathField{display:block;box-sizing:border-box;width:100%;min-height:64px;padding:12px 14px;border:2px solid #94a3b8;border-radius:10px;background:#fff;color:#111827;font-size:25px;line-height:1.6;--selection-background-color:#bfdbfe;--contains-highlight-background-color:#eff6ff}
-#mathField:focus-within{border-color:#2563eb;outline:2px solid rgba(37,99,235,.13)}
-#mathField::part(container){min-height:38px}
-.math-insert{margin-top:10px;padding:10px 15px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-size:14px;font-weight:600}
-.math-note{margin:7px 0 0;color:#64748b;font-size:12px;line-height:1.5}
-@media(max-width:600px){.math-panel{padding:9px}#mathField{min-height:60px;font-size:23px}}
+#mathField.math-input{
+  display:block;box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;
+  min-height:58px;max-height:150px;overflow-y:auto;padding:12px 14px;
+  border:2px solid #94a3b8;border-radius:14px;background:#fff;color:#111827;
+  font-size:25px;line-height:1.65;--selection-background-color:#bfdbfe;
+  --contains-highlight-background-color:#eff6ff;--caret-color:#2563eb;
+}
+#mathField.math-input:focus-within{
+  border-color:#2563eb;outline:3px solid rgba(37,99,235,.15);
+  box-shadow:0 0 0 2px rgba(37,99,235,.08);
+}
+#mathField.math-input::part(container){min-height:38px;padding:0}
+#mathField.math-input::part(content){min-height:38px}
+math-virtual-keyboard{z-index:99999}
+@media(max-width:600px){
+  #mathField.math-input{min-height:62px;max-height:135px;padding:12px;font-size:24px}
+}
 .crop-hint{margin:-5px 0 10px;color:#666;font-size:12px;line-height:1.5}
 
 #input{
@@ -998,16 +1003,6 @@ button{
 
 <div class="composer">
 
-  <div class="math-tools" id="mathTools" style="display:none">
-    <button class="math-toggle" id="mathToggle" type="button" aria-expanded="false">数式を入力する</button>
-    <div class="math-panel" id="mathPanel">
-      <label class="math-field-label" for="mathField">数式の入力・確認（数式はここに正しく表示されます）</label>
-      <math-field id="mathField" virtual-keyboard-mode="manual" aria-label="数式入力欄" placeholder="ここに数式を入力"></math-field>
-      <button class="math-insert" id="mathInsert" type="button">入力した数式を本文に追加</button>
-      <p class="math-note">数式欄を選択すると、数式専用の仮想キーボードが開きます。分数・平方根・累乗などはキーボードから入力できます。</p>
-    </div>
-  </div>
-
   <div class="composer-inner">
 
     <textarea
@@ -1015,6 +1010,15 @@ button{
       rows="2"
       placeholder="質問を入力…"
     ></textarea>
+    <math-field
+      id="mathField"
+      class="math-input"
+      style="display:none"
+      virtual-keyboard-mode="onfocus"
+      smart-mode
+      aria-label="数学の質問入力欄"
+      placeholder="ここに数式・質問を入力"
+    ></math-field>
 
 
     <button
@@ -1088,7 +1092,7 @@ button{
    ELEMENTS
 ========================================================= */
 
-const input =
+let input =
   document.getElementById(
     "input"
   );
@@ -1138,68 +1142,43 @@ const cropCanvas =
     "cropCanvas"
   );
 
-const mathTools = document.getElementById("mathTools");
-const mathToggle = document.getElementById("mathToggle");
-const mathPanel = document.getElementById("mathPanel");
 const mathField = document.getElementById("mathField");
 
 if(config.subject === "math"){
-  mathTools.style.display = "block";
-  mathToggle.disabled = true;
-  document.getElementById("mathInsert").disabled = true;
+  // 数学ではチャットの入力欄そのものをMathLiveに置き換える。
+  // 別の数式欄や「本文に追加」ボタンは設けない。
+  const plainInput = input;
+  plainInput.style.display = "none";
+  mathField.style.display = "block";
+  input = mathField;
+
   const mathLiveScript = document.createElement("script");
   mathLiveScript.src = "https://cdn.jsdelivr.net/npm/mathlive@0.111.4";
   mathLiveScript.async = true;
   mathLiveScript.onload = async () => {
     try {
       await customElements.whenDefined("math-field");
-      if(typeof mathField.getValue!=="function" || typeof mathField.insert!=="function") throw new Error("math-field unavailable");
-      mathToggle.disabled=false;
-      document.getElementById("mathInsert").disabled=false;
-      if(window.mathVirtualKeyboard) {
+      if(typeof mathField.getValue !== "function" || typeof mathField.setValue !== "function"){
+        throw new Error("MathLive input unavailable");
+      }
+      mathField.setAttribute("virtual-keyboard-mode","onfocus");
+      mathField.setAttribute("smart-mode","");
+      if(window.mathVirtualKeyboard){
         window.mathVirtualKeyboard.layouts=["numeric","symbols","greek"];
         window.mathVirtualKeyboard.container=document.body;
       }
-    } catch(error) {
-      const note=document.querySelector(".math-note");
-      if(note) note.textContent="数式入力を初期化できませんでした。ページを再読み込みしてください。";
-      console.error(error);
+      mathField.style.display="block";
+      mathField.focus();
+      if(window.mathVirtualKeyboard) window.mathVirtualKeyboard.show();
+    }catch(error){
+      console.error("MathLive initialization error:",error);
+      mathField.setAttribute("placeholder","数式入力を読み込めませんでした。再読み込みしてください。");
     }
   };
-  mathLiveScript.onerror = () => {
-    const note = document.querySelector(".math-note");
-    if(note) note.textContent = "数式入力を読み込めませんでした。ページを再読み込みしてください。";
+  mathLiveScript.onerror=()=>{
+    mathField.setAttribute("placeholder","数式入力を読み込めませんでした。再読み込みしてください。");
   };
   document.head.appendChild(mathLiveScript);
-
-  // 数学画面では入力パネルを最初から表示し、利用者が見失わないようにする。
-  mathPanel.classList.add("open");
-  mathToggle.setAttribute("aria-expanded","true");
-  mathToggle.textContent="数式入力を閉じる";
-  mathToggle.addEventListener("click",()=>{
-    const open=mathPanel.classList.toggle("open");
-    mathToggle.setAttribute("aria-expanded",String(open));
-    mathToggle.textContent=open?"数式入力を閉じる":"数式を入力する";
-    if(open) mathField.focus();
-  });
-
-  // MathLive標準の仮想キーボードだけを使用する。独自の数式ボタン群は設けない。
-  mathField.addEventListener("focusin",()=>{
-    if(window.mathVirtualKeyboard) window.mathVirtualKeyboard.show();
-  });
-  mathField.addEventListener("focusout",()=>{
-    // 数式欄から本文追加ボタンへ移動した場合はキーボードを閉じる。
-    if(window.mathVirtualKeyboard) window.mathVirtualKeyboard.hide();
-  });
-
-  document.getElementById("mathInsert").addEventListener("click",()=>{
-    const latex = typeof mathField.getValue === "function" ? mathField.getValue("latex") : mathField.value;
-    if(!latex) return;
-    const token = "\\(" + latex + "\\)";
-    input.value = [input.value.trim(),token].filter(Boolean).join(" ");
-    mathField.setValue("");
-    input.focus();
-  });
 }
 
 
@@ -2118,11 +2097,13 @@ async function sendMessage(){
   }
 
 
-  let text = input.value.trim();
+  let text = "";
   let mathLatexToSend = "";
-  if(config.subject === "math" && mathField && mathField.value){
-    mathLatexToSend = typeof mathField.getValue === "function" ? mathField.getValue("latex") : mathField.value;
-    if(mathLatexToSend) text = [text, "\\(" + mathLatexToSend + "\\)"].filter(Boolean).join("\n\n");
+  if(config.subject === "math" && input === mathField){
+    mathLatexToSend = mathField.getValue("latex").trim();
+    text = mathLatexToSend ? "\\(" + mathLatexToSend + "\\)" : "";
+  }else{
+    text = input.value.trim();
   }
 
 
@@ -2288,7 +2269,7 @@ async function sendMessage(){
       data.answer
     );
 
-    if(mathLatexToSend && typeof mathField.setValue === "function"){
+    if(config.subject === "math" && input === mathField){
       mathField.setValue("");
     }
 
@@ -2387,9 +2368,10 @@ async function sendMessage(){
   catch{
 
     thinking.remove();
-    input.value = text;
-    if(mathLatexToSend && typeof mathField.setValue === "function"){
+    if(config.subject === "math" && input === mathField){
       mathField.setValue(mathLatexToSend);
+    }else{
+      input.value = text;
     }
 
     if (messages.length && messages[messages.length - 1].role === "user") {
