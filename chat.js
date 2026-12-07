@@ -1336,11 +1336,11 @@ function forceScrollBottom(){
 function normalizeMathOutput(source){
   let text=String(source ?? "");
   // AIが「sqrt(25)」と返した場合も、正しい平方根表示に変換する。
-  text=text.replace(/\bsqrt\s*\(\s*([^()\n]+?)\s*\)/gi,(_,v)=>"\\\\(\\\\sqrt{"+v.trim()+"}\\\\)");
-  text=text.replace(/√\s*([0-9]+(?:\.[0-9]+)?)/g,(_,v)=>"\\\\(\\\\sqrt{"+v+"}\\\\)");
+  text=text.replace(/\bsqrt\s*\(\s*([^()\n]+?)\s*\)/gi,(_,v)=>"\\(\\sqrt{+v.trim()+"}\\)");
+  text=text.replace(/√\s*([0-9]+(?:\.[0-9]+)?)/g,(_,v)=>"\\(\\sqrt{+v+"}\\)");
   // デリミタなしの代表的なLaTeX式を数式として囲む。
-  text=text.replace(/(^|[：:、。]\s*)(\\\\(?:sqrt|frac|dfrac|tfrac)\s*\{[^{}]+\}(?:\s*\{[^{}]+\})?)/gm,
-    (_,p,f)=>p+"\\\\("+f+"\\\\)");
+  text=text.replace(/(^|[：:、。]\s*)(\\(?:sqrt|frac|dfrac|tfrac)\s*\{[^{}]+\}(?:\s*\{[^{}]+\})?)/gm,
+    (_,p,f)=>p+"\\("+f+"\\)");
   return text;
 }
 
@@ -1352,7 +1352,7 @@ async function typesetMessage(element){
   }catch(error){
     console.error("MathJax typeset error:",error);
     element.textContent=element.textContent
-      .replace(/\\\\(?:sqrt|frac|dfrac|tfrac|mathrm|text)\b/g,"数式")
+      .replace(/\\(?:sqrt|frac|dfrac|tfrac|mathrm|text)\b/g,"数式")
       .replace(/\bsqrt\s*\(/gi,"平方根（")
       .replace(/\bfrac\b/gi,"分数");
     element.setAttribute("data-math-render-error","true");
