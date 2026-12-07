@@ -45,3 +45,8 @@ jobs:
           test "$STATUS" = "404"
           STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4173/api/models)
           test "$STATUS" = "404"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "Origin: https://attacker.example" -H "Content-Type: application/json" -d '{"mode":"question","subject":"math","messages":[{"role":"user","content":"test"}]}' http://127.0.0.1:4173/api/chat)
+          test "$STATUS" = "403"
+          grep -q 'mathField' chat.js
+          grep -q 'cropHandleAt' chat.js
+          grep -q 'validSignature' server.js
