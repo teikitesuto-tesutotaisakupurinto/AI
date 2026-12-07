@@ -2130,7 +2130,13 @@ async function sendMessage(){
     return output.trim();
   };
   let text=extractHybridContent();
-
+  const draftSnapshot=[...input.childNodes].map(node=>{
+    const copy=node.cloneNode(true);
+    if(node.nodeType===Node.ELEMENT_NODE&&node.matches("math-field.inline-math")){
+      copy.setAttribute("data-latex-snapshot",node.getValue("latex"));
+    }
+    return copy;
+  });
 
   if(
     !text &&
@@ -2293,9 +2299,7 @@ async function sendMessage(){
       data.answer
     );
 
-    if(config.subject === "math" && input === mathField){
-      mathField.setValue("");
-    }
+    input.replaceChildren();
 
 
     /*
@@ -2392,7 +2396,11 @@ async function sendMessage(){
   catch{
 
     thinking.remove();
-    input.replaceChildren(document.createTextNode(text));
+    input.replaceChildren(...draftSnapshot);
+    input.querySelectorAll("math-field.inline-math[data-latex-snapshot]").forEach(field=>{
+      field.setValue(field.getAttribute("data-latex-snapshot"));
+      field.removeAttribute("data-latex-snapshot");
+    });
 
     if (messages.length && messages[messages.length - 1].role === "user") {
       messages.pop();
