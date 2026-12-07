@@ -1204,13 +1204,14 @@ if(config.subject==="math"){
     selection.addRange(nextRange);
     field.focus();
     if(window.mathVirtualKeyboard){
+      const dock=document.getElementById("mathKeyboardDock");
+      dock.classList.add("show");
+      dock.style.height="min(34vh, 250px)";
       window.mathVirtualKeyboard.show();
       requestAnimationFrame(()=>{
         requestAnimationFrame(()=>{
-          const dock=document.getElementById("mathKeyboardDock");
           const height=Math.ceil(window.mathVirtualKeyboard.boundingRect.height);
-          dock.classList.add("show");
-          dock.style.height=height+"px";
+          if(height>0)dock.style.height=height+"px";
           const composer=document.querySelector(".composer");
           if(composer)body.style.paddingBottom=(composer.getBoundingClientRect().height+24)+"px";
         });
