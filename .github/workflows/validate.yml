@@ -1,0 +1,46 @@
+name: AI chat validation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check chat.js
+      - name: Smoke test static routes and source protection
+        run: |
+          PORT=4173 node server.js > /tmp/ai-chat.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ > /tmp/ai-index.html; then
+              break
+            fi
+            sleep 1
+          done
+          test -s /tmp/ai-index.html
+          curl -fsS http://127.0.0.1:4173/chat.js > /dev/null
+          curl -fsS http://127.0.0.1:4173/question/math.html > /dev/null
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4173/server.js)
+          test "$STATUS" = "404"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4173/package.json)
+          test "$STATUS" = "404"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4173/api/models)
+          test "$STATUS" = "404"
